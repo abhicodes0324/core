@@ -39,6 +39,7 @@
 
 #include <portability/portability_atexit.h>
 #include <portability/portability_constructor.h>
+#include <portability/portability_signal.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -212,6 +213,13 @@ void metacall_detour_destructor(void)
 	detour_destroy();
 }
 
+static void metacall_signal_destroy_handler(int signum)
+{
+	/* Ignore signum, just forcibly call the destructor to shut down smoothly */
+	(void)signum;
+	metacall_destroy();
+}
+
 int metacall_initialize(void)
 {
 	memory_allocator allocator;
@@ -269,6 +277,16 @@ int metacall_initialize(void)
 
 		/* Define destructor for detouring (it must be executed at the end to prevent problems with fork mechanisms) */
 		portability_atexit_register(metacall_detour_destructor);
+	}
+
+	/* Initialize signal listeners for graceful termination on Ctrl-C */
+	if (portability_signal_initialize() == 0)
+	{
+		portability_signal_register(metacall_signal_destroy_handler);
+	}
+	else
+	{
+		log_write("metacall", LOG_LEVEL_WARNING, "MetaCall failed to initialize signal handlers");
 	}
 
 	/* Initialize configuration and serializer */
